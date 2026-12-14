@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, SkipForward, RotateCcw, UserPlus, MonitorPlay, X, Megaphone } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDownToLine, Bell, CheckCircle2, SkipForward, RotateCcw, UserPlus, MonitorPlay, X, Megaphone } from 'lucide-react';
 import type { Turno } from '../firebase';
-import { colTurnos, crearTurno, actualizarTurno, fechaLocalISO } from '../firebase';
+import { colTurnos, crearTurno, actualizarTurno, borrarTurno, fechaLocalISO } from '../firebase';
 import { onSnapshot, query, where } from 'firebase/firestore';
 
 const hoyISO = () => fechaLocalISO();
@@ -10,6 +10,9 @@ export default function PestanaTurnos() {
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [nombre, setNombre] = useState('');
   const [pantalla, setPantalla] = useState(false);
+  const [confirmarReinicio, setConfirmarReinicio] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const temporizadorReinicio = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const fecha = hoyISO();
@@ -44,6 +47,22 @@ export default function PestanaTurnos() {
     }
   };
 
+  // El cliente actual no está: pasa al final de "En espera" con el mismo código
+  // (la fila se ordena por creadoEn) y se llama al siguiente.
+  const moverAlFinal = async () => {
+    if (!actual || ocupado) return;
+    setOcupado(true);
+    try {
+      const proximo = enEspera[0];
+      await actualizarTurno(actual.id, { estado: 'espera', creadoEn: Date.now() });
+      if (proximo) {
+        await actualizarTurno(proximo.id, { estado: 'atendiendo' });
+      }
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const volverALaFila = async (t: Turno) => {
     await actualizarTurno(t.id, { estado: 'espera' });
   };
@@ -53,11 +72,22 @@ export default function PestanaTurnos() {
     setNombre('');
   };
 
+  // Borra todos los turnos de hoy (también "Atendidos hoy"); la numeración vuelve a T-01.
+  // Pide un segundo toque para confirmar porque no se puede deshacer.
   const reiniciarDia = async () => {
-    for (const t of turnos) {
-      if (t.estado !== 'atendido') {
-        await actualizarTurno(t.id, { estado: 'atendido' });
-      }
+    if (ocupado) return;
+    if (!confirmarReinicio) {
+      setConfirmarReinicio(true);
+      temporizadorReinicio.current = setTimeout(() => setConfirmarReinicio(false), 3000);
+      return;
+    }
+    if (temporizadorReinicio.current) clearTimeout(temporizadorReinicio.current);
+    setConfirmarReinicio(false);
+    setOcupado(true);
+    try {
+      await Promise.all(turnos.map((t) => borrarTurno(t.id)));
+    } finally {
+      setOcupado(false);
     }
   };
 
@@ -118,7 +148,7 @@ export default function PestanaTurnos() {
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <button
           onClick={llamarSiguiente}
           disabled={!actual && enEspera.length === 0}
@@ -132,9 +162,17 @@ export default function PestanaTurnos() {
           className="flex flex-col items-center gap-1.5 bg-white border border-neutral-200 rounded-2xl py-4 text-xs font-semibold disabled:opacity-40 active:scale-95 transition-transform"
         ><SkipForward size={20} className="text-orange-500" /> Saltar</button>
         <button
+          onClick={moverAlFinal}
+          disabled={!actual || ocupado}
+          className="flex flex-col items-center gap-1.5 bg-white border border-neutral-200 rounded-2xl py-4 text-xs font-semibold text-center px-1 disabled:opacity-40 active:scale-95 transition-transform"
+        ><ArrowDownToLine size={20} className="text-orange-500" /> No está · mover al final</button>
+        <button
           onClick={reiniciarDia}
-          className="flex flex-col items-center gap-1.5 bg-white border border-neutral-200 rounded-2xl py-4 text-xs font-semibold active:scale-95 transition-transform"
-        ><RotateCcw size={20} className="text-neutral-500" /> Reiniciar día</button>
+          disabled={turnos.length === 0 || ocupado}
+          className={`flex flex-col items-center gap-1.5 border rounded-2xl py-4 text-xs font-semibold text-center px-1 disabled:opacity-40 active:scale-95 transition-all ${
+            confirmarReinicio ? 'bg-red-500 border-red-500 text-white' : 'bg-white border-neutral-200'
+          }`}
+        ><RotateCcw size={20} className={confirmarReinicio ? 'text-white' : 'text-neutral-500'} /> {confirmarReinicio ? '¿Borrar todo? Toca otra vez' : 'Reiniciar día'}</button>
       </div>
 
       <div className="flex gap-2">

@@ -8,6 +8,7 @@ import TarjetaFidelidad from './TarjetaFidelidad';
 import TarjetaSellos from './TarjetaSellos';
 import Ajustes from './Ajustes';
 import PestanaTurnos from './PestanaTurnos';
+import { MOSTRAR_RESERVAS } from '../opciones';
 import type { Cliente, Configuracion, Reserva } from '../firebase';
 import {
   colClientes, colReservas, crearCliente, actualizarCliente, guardarConfiguracion, nuevoIdCliente,
@@ -149,10 +150,12 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
               <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" /> Activo
             </p>
           </div>
-          <button
-            onClick={irAReservar}
-            className="shrink-0 text-[10px] font-bold tracking-wide text-neutral-400 hover:text-orange-500 border border-neutral-200 rounded-full px-2.5 py-1.5 transition-colors whitespace-nowrap"
-          >VER RESERVAS</button>
+          {MOSTRAR_RESERVAS && (
+            <button
+              onClick={irAReservar}
+              className="shrink-0 text-[10px] font-bold tracking-wide text-neutral-400 hover:text-orange-500 border border-neutral-200 rounded-full px-2.5 py-1.5 transition-colors whitespace-nowrap"
+            >VER RESERVAS</button>
+          )}
         </div>
       </header>
 
@@ -170,7 +173,7 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
               </p>
             </button>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className={`grid gap-2 ${MOSTRAR_RESERVAS ? 'grid-cols-3' : 'grid-cols-2'}`}>
               <button
                 onClick={() => setPestana('clientes')}
                 className="flex flex-col items-center gap-1.5 bg-white rounded-2xl py-4 border border-neutral-200 text-xs font-semibold active:scale-95 transition-transform"
@@ -179,10 +182,12 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
                 onClick={() => { setPestana('clientes'); abrirModalNuevo(); }}
                 className="flex flex-col items-center gap-1.5 bg-white rounded-2xl py-4 border border-neutral-200 text-xs font-semibold active:scale-95 transition-transform"
               ><Plus size={20} className="text-orange-500" /> Nuevo cliente</button>
-              <button
-                onClick={copiarLink}
-                className="flex flex-col items-center gap-1.5 bg-white rounded-2xl py-4 border border-neutral-200 text-xs font-semibold active:scale-95 transition-transform"
-              >{copiado ? <Check size={20} className="text-green-500" /> : <Copy size={20} className="text-orange-500" />} {copiado ? '¡Copiado!' : 'Copiar link'}</button>
+              {MOSTRAR_RESERVAS && (
+                <button
+                  onClick={copiarLink}
+                  className="flex flex-col items-center gap-1.5 bg-white rounded-2xl py-4 border border-neutral-200 text-xs font-semibold active:scale-95 transition-transform"
+                >{copiado ? <Check size={20} className="text-green-500" /> : <Copy size={20} className="text-orange-500" />} {copiado ? '¡Copiado!' : 'Copiar link'}</button>
+              )}
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -199,6 +204,7 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
               ))}
             </div>
 
+            {MOSTRAR_RESERVAS && (
             <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden">
               <p className="px-4 pt-3 pb-1 text-xs font-bold text-neutral-500 flex items-center gap-1.5">
                 <CalendarDays size={13} /> Últimas reservas
@@ -219,6 +225,7 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
                 <p className="px-4 pb-4 pt-1 text-xs text-neutral-400">Aún no hay reservas registradas.</p>
               )}
             </div>
+            )}
           </section>
         )}
 
@@ -280,7 +287,7 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
           <Ajustes config={config} setConfig={setConfig} />
         )}
 
-        {pestana === 'reservas' && (
+        {MOSTRAR_RESERVAS && pestana === 'reservas' && (
           <section className="space-y-4">
             <div className="bg-white border border-neutral-200 rounded-2xl p-4">
               <p className="text-sm font-bold mb-1 flex items-center gap-1.5">

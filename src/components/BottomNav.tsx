@@ -1,4 +1,5 @@
 import { Home, Users, CreditCard, Settings, CalendarDays, Ticket } from 'lucide-react';
+import { MOSTRAR_RESERVAS } from '../opciones';
 
 export type Pestana = 'inicio' | 'clientes' | 'turnos' | 'tarjeta' | 'reservas' | 'ajustes';
 
@@ -17,7 +18,7 @@ export default function BottomNav({
   return (
     <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-neutral-200">
       <div className="max-w-md mx-auto flex">
-        {items.map(({ id, etiqueta, icono: Icono }) => {
+        {items.filter((it) => MOSTRAR_RESERVAS || it.id !== 'reservas').map(({ id, etiqueta, icono: Icono }) => {
           const esActiva = activa === id;
           return (
             <button

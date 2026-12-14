@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { KeyRound, ExternalLink, Link2, Check, Copy, Eye } from 'lucide-react';
 import type { Configuracion } from '../firebase';
 import { guardarConfiguracion } from '../firebase';
+import { MOSTRAR_RESERVAS } from '../opciones';
 
 type Props = {
   config: Configuracion;
@@ -104,6 +105,7 @@ export default function Ajustes({ config, setConfig }: Props) {
         >Abrir TAMBORUTAS <ExternalLink size={12} /></a>
       </div>
 
+      {MOSTRAR_RESERVAS && (
       <div className="bg-white border border-neutral-200 rounded-2xl p-4">
         <p className="text-sm font-bold mb-1 flex items-center gap-1.5">
           <Link2 size={15} className="text-orange-500" /> Enlace público de reservas
@@ -120,6 +122,7 @@ export default function Ajustes({ config, setConfig }: Props) {
           >{copiado ? <><Check size={15} /> ¡Copiado!</> : <><Copy size={15} /> Copiar</>}</button>
         </div>
       </div>
+      )}
     </section>
   );
 }
