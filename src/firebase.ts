@@ -17,7 +17,9 @@ import {
   query,
   where,
   getDocs,
+  getDocsFromCache,
   persistentLocalCache,
+  persistentMultipleTabManager,
 } from 'firebase/firestore';
 
 export const firebaseConfig = {
@@ -33,9 +35,20 @@ export const firebaseConfig = {
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
+// Caché local persistente (IndexedDB): los datos y los cambios quedan guardados en el
+// dispositivo aunque se vaya el internet o la luz, y Firestore los sincroniza solo al volver.
+// El gestor de varias pestañas evita que una segunda pestaña abierta pierda la caché.
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache(),
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
+
+// Firestore aplica cada escritura en el dispositivo al instante, pero su promesa solo se
+// cumple cuando el servidor confirma, y sin internet eso no pasa hasta que vuelve la red.
+// No esperamos al servidor para que la app siga respondiendo; la sincronización es automática.
+function sinEsperarServidor(escritura: Promise<unknown>, que: string): Promise<void> {
+  escritura.catch((e) => console.error(`No se pudo sincronizar: ${que}`, e));
+  return Promise.resolve();
+}
 
 // Autenticación anónima automática para que Firestore funcione sin login
 export async function iniciarSesionAnonima(): Promise<User | null> {
@@ -118,14 +131,16 @@ export async function cargarConfiguracion(): Promise<Configuracion> {
   if (snap.exists()) {
     return { ...configuracionPorDefecto, ...(snap.data() as Partial<Configuracion>) };
   }
-  await setDoc(docConfig(), configuracionPorDefecto);
+  await sinEsperarServidor(setDoc(docConfig(), configuracionPorDefecto), 'configuración inicial');
   return configuracionPorDefecto;
 }
 
 export async function guardarConfiguracion(parcial: Partial<Configuracion>) {
-  await updateDoc(docConfig(), parcial).catch(async () => {
-    await setDoc(docConfig(), { ...configuracionPorDefecto, ...parcial });
-  });
+  await sinEsperarServidor(
+    updateDoc(docConfig(), parcial).catch(() =>
+      setDoc(docConfig(), { ...configuracionPorDefecto, ...parcial })),
+    'configuración',
+  );
 }
 
 export const nuevoIdCliente = () => doc(colClientes).id;
@@ -133,7 +148,7 @@ export const nuevoIdCliente = () => doc(colClientes).id;
 // Con un id fijo, reintentar después de un fallo reescribe el mismo cliente en vez de duplicarlo.
 export async function crearCliente(data: Omit<Cliente, 'id' | 'sellos' | 'premios'>, id: string = nuevoIdCliente()) {
   const ref = doc(colClientes, id);
-  await setDoc(ref, { ...data, sellos: 0, premios: 0, creadoEn: Date.now() });
+  await sinEsperarServidor(setDoc(ref, { ...data, sellos: 0, premios: 0, creadoEn: Date.now() }), 'nuevo cliente');
   return ref;
 }
 
@@ -155,31 +170,34 @@ export const fechaLocalISO = (d: Date = new Date()) =>
 
 export async function crearTurno(nombre: string, fecha: string): Promise<void> {
   const q = query(colTurnos, where('fecha', '==', fecha));
-  const snap = await getDocs(q);
+  // Sin internet se cuenta con los turnos guardados en el dispositivo.
+  const snap = navigator.onLine
+    ? await getDocs(q).catch(() => getDocsFromCache(q))
+    : await getDocsFromCache(q);
   const numero = snap.size + 1;
-  await addDoc(colTurnos, {
+  await sinEsperarServidor(addDoc(colTurnos, {
     codigo: `T-${pad(numero)}`,
     nombre: nombre.trim() || 'Cliente',
     estado: 'espera',
     fecha,
     creadoEn: Date.now(),
-  });
+  }), 'nuevo turno');
 }
 
 export async function actualizarTurno(id: string, cambios: Partial<Omit<Turno, 'id'>>) {
-  return updateDoc(doc(db, 'turnos', id), cambios);
+  return sinEsperarServidor(updateDoc(doc(db, 'turnos', id), cambios), 'turno');
 }
 
 export async function borrarTurno(id: string) {
-  return deleteDoc(doc(db, 'turnos', id));
+  return sinEsperarServidor(deleteDoc(doc(db, 'turnos', id)), 'borrar turno');
 }
 
 export async function actualizarCliente(id: string, cambios: Partial<Omit<Cliente, 'id'>>) {
-  return updateDoc(doc(db, 'clientes', id), cambios);
+  return sinEsperarServidor(updateDoc(doc(db, 'clientes', id), cambios), 'sello/cliente');
 }
 
 export async function borrarCliente(id: string) {
-  return deleteDoc(doc(db, 'clientes', id));
+  return sinEsperarServidor(deleteDoc(doc(db, 'clientes', id)), 'borrar cliente');
 }
 
 export async function crearReserva(data: Omit<Reserva, 'id'>) {

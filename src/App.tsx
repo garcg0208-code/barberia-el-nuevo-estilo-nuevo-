@@ -4,6 +4,7 @@ import PanelBarbero from './components/PanelBarbero';
 import VistaPublica from './components/VistaPublica';
 import VistaTarjetaCliente from './components/VistaTarjetaCliente';
 import PinPanel from './components/PinPanel';
+import AvisoConexion from './components/AvisoConexion';
 import type { Configuracion } from './firebase';
 import { cargarConfiguracion, configuracionPorDefecto, iniciarSesionAnonima } from './firebase';
 
@@ -37,6 +38,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen relative">
+      <AvisoConexion />
       {config.showTamborutasLink && vista === 'panel' && pinOk && (
         <a
           href="https://tamborutas.vercel.app"

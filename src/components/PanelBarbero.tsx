@@ -89,30 +89,24 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
       setErrorCliente('Escribe al menos un nombre/apodo o un teléfono/WhatsApp.');
       return;
     }
-    if (!navigator.onLine) {
-      setErrorCliente('Sin conexión a internet. Revisa tu señal e intenta otra vez.');
-      return;
-    }
     setErrorCliente('');
     setGuardandoCliente(true);
     // Mismo id en cada reintento: si el primer intento llega tarde, no se crea un duplicado.
     if (!idClientePendiente.current) idClientePendiente.current = nuevoIdCliente();
     try {
-      await Promise.race([
-        crearCliente({
-          nombre: nombre || 'Cliente',
-          apellido: nuevo.apellido.trim(),
-          telefono,
-          direccion: nuevo.direccion.trim(),
-        }, idClientePendiente.current),
-        new Promise((_, rechazar) => setTimeout(() => rechazar(new Error('tiempo agotado')), 10000)),
-      ]);
+      // Se guarda en el dispositivo al instante (con o sin internet) y Firestore lo sincroniza.
+      await crearCliente({
+        nombre: nombre || 'Cliente',
+        apellido: nuevo.apellido.trim(),
+        telefono,
+        direccion: nuevo.direccion.trim(),
+      }, idClientePendiente.current);
       idClientePendiente.current = null;
       setNuevo({ nombre: '', apellido: '', telefono: '', direccion: '' });
       setModalNuevo(false);
     } catch (e) {
       console.error('No se pudo guardar el cliente', e);
-      setErrorCliente('No se pudo guardar. Revisa tu conexión e intenta otra vez.');
+      setErrorCliente('No se pudo guardar el cliente. Intenta otra vez.');
     } finally {
       setGuardandoCliente(false);
     }
