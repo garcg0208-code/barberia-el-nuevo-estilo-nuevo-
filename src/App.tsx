@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import PanelBarbero from './components/PanelBarbero';
 import VistaPublica from './components/VistaPublica';
 import VistaTarjetaCliente from './components/VistaTarjetaCliente';
+import VistaFila from './components/VistaFila';
 import PinPanel from './components/PinPanel';
 import AvisoConexion from './components/AvisoConexion';
 import type { Configuracion } from './firebase';
@@ -21,6 +22,7 @@ export default function App() {
   const ruta = window.location.pathname;
   const idTarjeta = ruta.startsWith('/tarjeta/') ? ruta.slice('/tarjeta/'.length) : null;
   const esRutaReservar = ruta === '/reservar';
+  const esRutaFila = ruta === '/fila' || ruta === '/fila/';
   const [vista, setVista] = useState<'panel' | 'reservar'>(esRutaReservar ? 'reservar' : 'panel');
 
   const desbloquear = () => {
@@ -39,7 +41,7 @@ export default function App() {
   return (
     <div className="min-h-screen relative">
       <AvisoConexion />
-      {config.showTamborutasLink && vista === 'panel' && pinOk && (
+      {config.showTamborutasLink && vista === 'panel' && pinOk && !esRutaFila && (
         <a
           href="https://tamborutas.vercel.app"
           target="_blank"
@@ -52,6 +54,8 @@ export default function App() {
 
       {idTarjeta ? (
         <VistaTarjetaCliente id={idTarjeta} />
+      ) : esRutaFila ? (
+        <VistaFila config={config} />
       ) : vista === 'reservar' ? (
         <VistaPublica config={config} volverAlPanel={() => setVista('panel')} />
       ) : pinOk ? (

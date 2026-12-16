@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Bell, CheckCircle2, SkipForward, RotateCcw, UserPlus, MonitorPlay, X, Megaphone } from 'lucide-react';
 import type { Turno } from '../firebase';
-import { colTurnos, crearTurno, actualizarTurno, borrarTurno, fechaLocalISO } from '../firebase';
+import { colTurnos, crearTurno, actualizarTurno, borrarTurno, borrarContadorTurnos, fechaLocalISO } from '../firebase';
+import QrFila from './QrFila';
 import { onSnapshot, query, where } from 'firebase/firestore';
 
 const hoyISO = () => fechaLocalISO();
 
-export default function PestanaTurnos() {
+export default function PestanaTurnos({ nombreNegocio }: { nombreNegocio: string }) {
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [nombre, setNombre] = useState('');
   const [pantalla, setPantalla] = useState(false);
@@ -85,7 +86,7 @@ export default function PestanaTurnos() {
     setConfirmarReinicio(false);
     setOcupado(true);
     try {
-      await Promise.all(turnos.map((t) => borrarTurno(t.id)));
+      await Promise.all([...turnos.map((t) => borrarTurno(t.id)), borrarContadorTurnos(hoyISO())]);
     } finally {
       setOcupado(false);
     }
@@ -190,6 +191,8 @@ export default function PestanaTurnos() {
         ><UserPlus size={20} /></button>
       </div>
 
+      <QrFila nombreNegocio={nombreNegocio} />
+
       <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
         <div className="px-4 pt-3 pb-2 flex items-center justify-between">
           <p className="text-xs font-bold text-neutral-500">En espera ({enEspera.length})</p>
@@ -202,11 +205,12 @@ export default function PestanaTurnos() {
           <div key={t.id} className="px-4 py-3 border-t border-neutral-100 flex items-center gap-3">
             <p className={`font-extrabold ${i === 0 ? 'text-orange-500 text-base' : 'text-neutral-700 text-sm'}`}>{t.codigo}</p>
             <p className="flex-1 text-sm font-semibold truncate">{t.nombre}</p>
+            {t.origen === 'fila' && <span className="text-[9px] font-bold bg-neutral-100 text-neutral-500 rounded-full px-2 py-0.5" title="Se anotó por el QR">QR</span>}
             {i === 0 && <span className="text-[9px] font-bold bg-orange-100 text-orange-600 rounded-full px-2 py-0.5">SIGUIENTE</span>}
           </div>
         ))}
         {enEspera.length === 0 && (
-          <p className="px-4 pb-4 text-xs text-neutral-400">Nadie en espera. Agrega un turno manual o espera reservas.</p>
+          <p className="px-4 pb-4 text-xs text-neutral-400">Nadie en espera. Agrega un turno manual o comparte el QR de la fila.</p>
         )}
       </div>
 

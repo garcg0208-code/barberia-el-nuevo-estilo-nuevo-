@@ -18,6 +18,7 @@ import {
   where,
   getDocs,
   getDocsFromCache,
+  runTransaction,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
@@ -159,6 +160,7 @@ export type Turno = {
   estado: 'espera' | 'atendiendo' | 'atendido' | 'saltado';
   fecha: string; // yyyy-mm-dd
   creadoEn: number;
+  origen?: 'panel' | 'fila'; // 'fila' = el cliente se anotó solo por el link/QR
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -168,20 +170,80 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const fechaLocalISO = (d: Date = new Date()) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export async function crearTurno(nombre: string, fecha: string): Promise<void> {
+// Contador del día dentro de la colección turnos. No tiene campo `fecha`, así que no
+// aparece en las listas de turnos (que filtran por fecha).
+const docContadorTurnos = (fecha: string) => doc(db, 'turnos', `contador-${fecha}`);
+
+const numeroDeCodigo = (codigo: unknown) => {
+  const n = typeof codigo === 'string' ? parseInt(codigo.replace(/\D/g, ''), 10) : NaN;
+  return Number.isFinite(n) ? n : 0;
+};
+
+const mayorNumero = (docs: { data: () => Record<string, unknown> }[]) =>
+  docs.reduce((max, d) => Math.max(max, numeroDeCodigo(d.data().codigo)), 0);
+
+// Crea un turno al final de la fila con el siguiente código del día (T-01, T-02…).
+// Con internet usa una transacción sobre el contador del día: si dos clientes se anotan
+// a la vez por el QR, nunca reciben el mismo número.
+// Sin internet (solo desde el panel) numera con los turnos guardados en el dispositivo;
+// se usa el mismo documento, así que si la transacción llegara tarde no se duplica.
+export async function crearTurno(
+  nombre: string,
+  fecha: string,
+  origen: 'panel' | 'fila' = 'panel',
+  id?: string, // mismo id al reintentar: si el intento anterior llegó tarde, no se duplica
+): Promise<{ id: string; codigo: string }> {
+  const ref = id ? doc(colTurnos, id) : doc(colTurnos);
   const q = query(colTurnos, where('fecha', '==', fecha));
-  // Sin internet se cuenta con los turnos guardados en el dispositivo.
-  const snap = navigator.onLine
-    ? await getDocs(q).catch(() => getDocsFromCache(q))
-    : await getDocsFromCache(q);
-  const numero = snap.size + 1;
-  await sinEsperarServidor(addDoc(colTurnos, {
+  const datos = (numero: number) => ({
     codigo: `T-${pad(numero)}`,
-    nombre: nombre.trim() || 'Cliente',
-    estado: 'espera',
+    nombre: nombre.trim().slice(0, 30) || 'Cliente',
+    estado: 'espera' as const,
     fecha,
     creadoEn: Date.now(),
-  }), 'nuevo turno');
+    origen,
+  });
+
+  if (navigator.onLine) {
+    try {
+      const transaccion = (async () => {
+        // Base: el mayor código que ya exista hoy (turnos creados sin contador o sin internet).
+        const base = mayorNumero((await getDocs(q)).docs);
+        return runTransaction(db, async (tx) => {
+          const contador = await tx.get(docContadorTurnos(fecha));
+          const ultimo = contador.exists() ? numeroDeCodigo(String(contador.data().ultimo)) : 0;
+          const numero = Math.max(ultimo, base) + 1;
+          tx.set(docContadorTurnos(fecha), { ultimo: numero });
+          tx.set(ref, datos(numero));
+          return numero;
+        });
+      })();
+      // Ninguna pantalla se queda colgada: el panel espera hasta 6 s y el cliente del QR hasta 12 s.
+      const numero = await Promise.race([
+        transaccion,
+        new Promise<never>((_, rechazar) =>
+          setTimeout(() => rechazar(new Error('lento')), origen === 'fila' ? 12000 : 6000)),
+      ]);
+      return { id: ref.id, codigo: `T-${pad(numero)}` };
+    } catch (e) {
+      if (origen === 'fila') throw e;
+      console.warn('Turno sin transacción, se numera con lo guardado en el dispositivo', e);
+    }
+  } else if (origen === 'fila') {
+    throw new Error('Sin conexión');
+  }
+
+  const snap = await getDocsFromCache(q).catch(() => null);
+  const numero = (snap ? mayorNumero(snap.docs) : 0) + 1;
+  await sinEsperarServidor(setDoc(ref, datos(numero)), 'nuevo turno');
+  return { id: ref.id, codigo: `T-${pad(numero)}` };
+}
+
+export const nuevoIdTurno = () => doc(colTurnos).id;
+
+// Se usa en "Reiniciar día": la numeración vuelve a T-01.
+export async function borrarContadorTurnos(fecha: string) {
+  return sinEsperarServidor(deleteDoc(docContadorTurnos(fecha)), 'contador de turnos');
 }
 
 export async function actualizarTurno(id: string, cambios: Partial<Omit<Turno, 'id'>>) {

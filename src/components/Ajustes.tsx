@@ -3,6 +3,7 @@ import { KeyRound, ExternalLink, Link2, Check, Copy, Eye } from 'lucide-react';
 import type { Configuracion } from '../firebase';
 import { guardarConfiguracion } from '../firebase';
 import { MOSTRAR_RESERVAS } from '../opciones';
+import QrFila from './QrFila';
 
 type Props = {
   config: Configuracion;
@@ -48,6 +49,7 @@ export default function Ajustes({ config, setConfig }: Props) {
 
   return (
     <section className="space-y-4">
+      <QrFila nombreNegocio={config.nombreNegocio} />
       <div className="bg-white border border-neutral-200 rounded-2xl p-4">
         <p className="text-sm font-bold mb-1 flex items-center gap-1.5">
           <KeyRound size={15} className="text-orange-500" /> Cambiar PIN del panel
