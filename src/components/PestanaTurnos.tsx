@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Bell, CheckCircle2, SkipForward, RotateCcw, UserPlus, MonitorPlay, X, Megaphone } from 'lucide-react';
-import type { Turno } from '../firebase';
+import type { Cliente, Turno } from '../firebase';
 import { colTurnos, crearTurno, actualizarTurno, borrarTurno, borrarContadorTurnos, fechaLocalISO } from '../firebase';
 import QrFila from './QrFila';
+import SelloRapido, { type PendienteSello } from './SelloRapido';
 import { onSnapshot, query, where } from 'firebase/firestore';
 
 const hoyISO = () => fechaLocalISO();
 
-export default function PestanaTurnos({ nombreNegocio }: { nombreNegocio: string }) {
+type Props = { nombreNegocio: string; clientes: Cliente[]; metaSellos: number };
+
+export default function PestanaTurnos({ nombreNegocio, clientes, metaSellos }: Props) {
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [nombre, setNombre] = useState('');
   const [pantalla, setPantalla] = useState(false);
   const [confirmarReinicio, setConfirmarReinicio] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const temporizadorReinicio = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Turnos atendidos esperando «Dar sello» u «Omitir» (no frenan la fila).
+  const [pendientesSello, setPendientesSello] = useState<PendienteSello[]>([]);
 
   useEffect(() => {
     const fecha = hoyISO();
@@ -29,8 +34,16 @@ export default function PestanaTurnos({ nombreNegocio }: { nombreNegocio: string
   const enEspera = turnos.filter((t) => t.estado === 'espera');
   const siguientes = enEspera.slice(0, 3);
 
+  const quitarPendiente = (turnoId: string) =>
+    setPendientesSello((lista) => lista.filter((p) => p.turnoId !== turnoId));
+
   const llamarSiguiente = async () => {
     if (actual) {
+      const atendido = actual;
+      setPendientesSello((lista) =>
+        lista.some((p) => p.turnoId === atendido.id)
+          ? lista
+          : [...lista, { turnoId: atendido.id, codigo: atendido.codigo, nombre: atendido.nombre }]);
       await actualizarTurno(actual.id, { estado: 'atendido' });
     }
     const proximo = enEspera[0];
@@ -175,6 +188,8 @@ export default function PestanaTurnos({ nombreNegocio }: { nombreNegocio: string
           }`}
         ><RotateCcw size={20} className={confirmarReinicio ? 'text-white' : 'text-neutral-500'} /> {confirmarReinicio ? '¿Borrar todo? Toca otra vez' : 'Reiniciar día'}</button>
       </div>
+
+      <SelloRapido pendientes={pendientesSello} quitar={quitarPendiente} clientes={clientes} metaSellos={metaSellos} />
 
       <div className="flex gap-2">
         <input

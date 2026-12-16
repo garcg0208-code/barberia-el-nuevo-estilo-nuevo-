@@ -19,6 +19,7 @@ import {
   getDocs,
   getDocsFromCache,
   runTransaction,
+  increment,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
@@ -256,6 +257,12 @@ export async function borrarTurno(id: string) {
 
 export async function actualizarCliente(id: string, cambios: Partial<Omit<Cliente, 'id'>>) {
   return sinEsperarServidor(updateDoc(doc(db, 'clientes', id), cambios), 'sello/cliente');
+}
+
+// Suma (o resta, para "Deshacer") sellos sobre el valor guardado: si dos dispositivos
+// suman sin internet, al sincronizar se respetan los dos sellos en vez de pisarse.
+export async function sumarSello(id: string, cantidad = 1) {
+  return sinEsperarServidor(updateDoc(doc(db, 'clientes', id), { sellos: increment(cantidad) }), 'sello');
 }
 
 export async function borrarCliente(id: string) {

@@ -270,7 +270,7 @@ export default function PanelBarbero({ config, setConfig, irAReservar }: Props) 
         )}
 
         {pestana === 'turnos' && (
-          <PestanaTurnos nombreNegocio={config.nombreNegocio} />
+          <PestanaTurnos nombreNegocio={config.nombreNegocio} clientes={clientes} metaSellos={config.metaSellos} />
         )}
 
         {pestana === 'tarjeta' && (
